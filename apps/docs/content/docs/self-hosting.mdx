@@ -15,7 +15,7 @@ The hosted cloud (`api.hanzo.ai`) and a self-hosted installation are built from 
 | **Cloud Core** | [`hanzoai/cloud`](https://github.com/hanzoai/cloud) | Single static Go binary (`CGO_ENABLED=0`) | `127.0.0.1:8080` (HTTP + console), `127.0.0.1:9090` (`/healthz`, `/readyz`, `/metrics`), `127.0.0.1:9653` (ZAP) | Encrypted SQLite document + KV store (`/v1/base`), durable task queue (`/v1/tasks`), functions (`/v1/functions`), embedded KMS (`/v1/kms`), MCP JSON-RPC (`/mcp`), OpenAPI spec (`/v1/openapi.json`) |
 | **CLI** | [`hanzoai/cli`](https://github.com/hanzoai/cli) | Single Rust binary (`hanzo`) | Client only | Canonical lifecycle (`hanzo start`/`stop`/`restart`/`up`/`down`/`ps`/`reset`), model pulls (`hanzo pull`), local engine launcher (`hanzo engine serve`), coding agents (`hanzo dev`), and `/v1` + MCP client |
 | **Node & Runtime** | [`hanzoai/node`](https://github.com/hanzoai/node) · [`hanzoai/vm`](https://github.com/hanzoai/vm) | Rust / Go (`hanzod`, native VM, k3s) | Local VM + kubeconfig | Lifecycle controller, microVM virtualization, warm k3s + containerd image cache, and cluster compute node |
-| **Model Engine** | [`hanzoai/engine`](https://github.com/hanzoai/engine) | Single Rust binary (`hanzoai` or `hanzo-engine`) | `127.0.0.1:1234` (HTTP + `/ui`) | Local LLM, vision, audio, and embedding inference (`/v1/models`, `/v1/chat/completions`, `/v1/embeddings`, Anthropic `/v1/messages`) plus a built-in browser chat UI at `/ui` |
+| **Model Engine** | [`hanzoai/engine`](https://github.com/hanzoai/engine) | Single Rust binary (`hanzoai` or `hanzo-engine`) | `127.0.0.1:1234` (HTTP; `/ui` on a source-built `hanzo-engine` only) | Local LLM, vision, audio, and embedding inference (`/v1/models`, `/v1/chat/completions`, `/v1/embeddings`, Anthropic `/v1/messages`) plus a built-in browser chat UI at `/ui` |
 | **Coding & Agents** | [`hanzoai/dev`](https://github.com/hanzoai/dev) · [`hanzoai/gen`](https://github.com/hanzoai/gen) | TypeScript + Tauri desktop / Rust harness | Local desktop + terminal | Standalone open-source coding app (web + Tauri desktop) and universal CLI harness for Claude Code, Codex, Gemini CLI, Cursor, and more |
 | **Desktop & Mobile** | [`hanzoai/desktop`](https://github.com/hanzoai/desktop) · [`hanzoai/mobile`](https://github.com/hanzoai/mobile) | Tauri desktop / Expo React Native | Local native apps | Core open-source Chat & Dev clients for macOS, Windows, Linux, iOS, and Android, extensible with the [`@hanzo/mod` App SDK](/docs/apps/mods) |
 | **Identity (IAM)** | [`hanzoai/iam`](https://github.com/hanzoai/iam) | Single Go binary + embedded SQLite | `127.0.0.1:8000` (HTTP) | OpenID Connect discovery, OAuth2 PKCE, JWKS (`/v1/iam/.well-known/jwks`), SCIM 2.0, and org JWTs for multi-tenant `cloud` and `/v1/kms` secrets |
@@ -44,7 +44,7 @@ Build custom modular apps on top of the OSS stack using the **`@hanzo/mod` App S
 ```text
 Browser / OpenAI SDK / hanzo-bot / curl
    │
-   ├──► 127.0.0.1:1234  hanzoai/engine   (LLM + embeddings: /v1/chat/completions, /v1/models, /ui)
+   ├──► 127.0.0.1:1234  hanzoai/engine   (LLM + embeddings: /v1/chat/completions, /v1/models; /ui on hanzo-engine)
    │         │
    │         └──► ~/.cache/huggingface/hub  (Model snapshots populated by `hanzo pull`)
    │
@@ -122,11 +122,11 @@ Expected responses:
 
 ## 2. Deploy & test local model inference (`hanzoai/engine`)
 
-`hanzoai/engine` serves open-weight models (Zen, Qwen, Llama, Gemma, DeepSeek, Mistral) over OpenAI-compatible `/v1/chat/completions` and `/v1/embeddings`, Anthropic-compatible `/v1/messages`, plus a self-contained web UI at `/ui`.
+`hanzoai/engine` serves open-weight models (Zen, Qwen, Llama, Gemma, DeepSeek, Mistral) over OpenAI-compatible `/v1/chat/completions` and `/v1/embeddings`, Anthropic-compatible `/v1/messages`, plus, when built from source as `hanzo-engine`, a self-contained web UI at `/ui`. The released `hanzoai` binary that `npm i -g hanzo` downloads has no `/ui`.
 
 ### Download or build the binary
 
-Release tarballs are published at [`github.com/hanzoai/engine/releases/latest`](https://github.com/hanzoai/engine/releases/latest) for macOS (`arm64` / `amd64` with Metal) and Linux (`amd64` / `arm64` CPU, with cosign signatures):
+Release tarballs are published at [`github.com/hanzoai/engine/releases`](https://github.com/hanzoai/engine/releases) for Linux (`amd64` / `arm64` CPU) and, when the release workflow's macOS runner was online, macOS (`arm64` / `amd64` with Metal). Each tarball carries cosign `.sig` and `.pem` files only when signing succeeded; the workflow ships a file unsigned otherwise:
 
 <Tabs items={['macOS (Apple Silicon)', 'Linux (x86_64)', 'Build from source (CUDA / Metal / CPU)']}>
 <Tab value="macOS (Apple Silicon)">
@@ -148,9 +148,9 @@ curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/hanzoai/e
 </Tab>
 </Tabs>
 
-### Pull and start a local model (`zen-nano`, ~1.2 GB RAM)
+### Pull and start a local model (`zen-nano`, about 6.1 GiB disk and 4 GiB RAM)
 
-With the `hanzo` CLI (`curl -fsSL https://hanzo.sh | sh`) and `hanzo-engine` installed, pull any open-weight model into `~/.cache/huggingface/hub` and serve it locally:
+Install the CLI with `npm i -g hanzo`: its first `hanzo engine serve` downloads the engine, which `hanzo.sh` does not install. Then pull any open-weight model into `~/.cache/huggingface/hub` and serve it locally. The step-by-step version, with checks, is [Private AI on your own machine](/docs/guides/private-ai):
 
 ```bash
 # 1. Pull model weights locally (resolves short aliases or any <org>/<model> ID)
@@ -159,8 +159,8 @@ hanzo pull zen-nano
 # 2. List locally cached models
 hanzo engine list
 
-# 3. Serve on http://127.0.0.1:1234/v1 (with built-in browser chat UI at /ui)
-hanzo engine serve zen-nano -- --host 127.0.0.1 -p 1234 --no-advertise
+# 3. Serve on http://127.0.0.1:1234/v1, loopback only
+HANZO_TELEMETRY=0 HF_HUB_OFFLINE=1 hanzo engine serve zen-nano -- --serve-ip 127.0.0.1
 ```
 
 *(If you extracted the standalone `./hanzoai` release binary without the `hanzo` CLI, run `./hanzoai --serve-ip 127.0.0.1 --port 1234 run -m zenlm/zen-nano-0.6b`.)*
@@ -239,7 +239,7 @@ BOT_STATE_DIR=~/.hanzo-local-bot BOT_CONFIG_PATH=~/.hanzo-local-bot/bot.json \
 
 ## 4. Running completely air-gapped (zero outbound network)
 
-Neither `cloud`, `engine`, nor `hanzo-bot` phones home, requires a license server, or makes background telemetry calls. Once model weights are cached via `hanzo pull` (or copied into a local directory), `hanzo-engine` resolves weights directly from disk with no special offline environment variables needed.
+The `hanzo` CLI sends a usage event to `api.hanzo.ai` after each command unless `HANZO_TELEMETRY=0` or `DO_NOT_TRACK=1` is set. Set `HF_HUB_OFFLINE=1` so the engine reads only the model cache. [Run it offline](/docs/guides/private-ai/offline) shows how to bundle a model and prove it serves with no network.
 
 To stage an installation onto an air-gapped network:
 
