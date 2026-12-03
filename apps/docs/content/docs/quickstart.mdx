@@ -257,7 +257,9 @@ hanzo down          # stop Cloud workloads, keep k3s + image cache warm
 hanzo stop          # shut down local runtime and reclaim resources
 ```
 
-To run the open-source Cloud server ([`hanzoai/cloud`](https://github.com/hanzoai/cloud)) directly on loopback with zero Kubernetes or external services (requires Go `1.26.5`+ and `openssl`):
+For a clean machine, follow the [self-hosting quickstart](/docs/self-hosting/quickstart) to run the published Hanzo Cloud image on loopback with Docker Compose. The image does not need access to the Go modules required by the source build.
+
+If you have access to the Go dependencies and want to build the [open-source server](https://github.com/hanzoai/cloud), use Go `1.26.5`+ and `openssl`:
 
 ```bash
 git clone https://github.com/hanzoai/cloud && cd cloud
